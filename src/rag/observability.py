@@ -3,8 +3,8 @@
 Everything here needs the `phoenix` extra (`uv sync --extra phoenix`) and imports it lazily,
 so the core package, the tests and the Lambda never load it.
 
-- Golden dataset: `eval/questions.jsonl` is pushed as the `rag-golden` dataset. Phoenix datasets
-  are append-only: each push of new questions is a new version, older ones stay runnable.
+- Golden dataset: `eval/questions.jsonl` is synced to the `rag-golden` dataset. Each sync that
+  adds, edits or removes questions is a new version; older versions stay runnable.
 - Prompt: the code's system prompt is the source of truth; each change pushed becomes a new
   version of the `rag-system-prompt` prompt, so every experiment records the prompt it ran.
 - Experiment: one prompt on one dataset version, scored by code evaluators and LLM judges.
@@ -62,20 +62,18 @@ def client():
 
 
 def push_dataset(phoenix, cases: list[Case]):
-    """Append the questions Phoenix does not have yet; return the dataset at its latest version."""
-    try:
-        dataset = phoenix.datasets.get_dataset(dataset=DATASET)
-    except Exception:  # not found: the first push creates version 1
-        return phoenix.datasets.create_dataset(
-            name=DATASET,
-            examples=[to_example(c) for c in cases],
-            dataset_description="Golden questions for the bank assistant (eval/questions.jsonl)",
-        )
-    known = {example["input"]["question"] for example in dataset.examples}
-    new = [to_example(c) for c in cases if c.question not in known]
-    if not new:
-        return dataset
-    return phoenix.datasets.add_examples_to_dataset(dataset=DATASET, examples=new)
+    """Sync the golden file to Phoenix and return the dataset at its latest version.
+
+    Examples carry stable ids, so the upload is an upsert: added, edited and removed questions
+    make one new version, and an unchanged file makes none.
+    """
+    phoenix.datasets.create_dataset(
+        name=DATASET,
+        examples=[to_example(c) for c in cases],
+        dataset_description="Golden questions for the bank assistant (eval/questions.jsonl)",
+    )
+    # Re-read: on an unchanged upload the response can name an older version.
+    return phoenix.datasets.get_dataset(dataset=DATASET)
 
 
 def push_prompt(phoenix, system_prompt: str, model: str):

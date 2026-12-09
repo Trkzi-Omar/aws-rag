@@ -29,7 +29,7 @@ def main() -> None:
     ask.add_argument("question")
     run_eval = commands.add_parser("eval", help="retrieval quality on the golden set, no LLM")
     run_eval.add_argument("cases", nargs="?", type=Path, default=GOLDEN)
-    dataset = commands.add_parser("dataset", help="push new golden questions to Phoenix")
+    dataset = commands.add_parser("dataset", help="sync the golden questions to Phoenix")
     dataset.add_argument("cases", nargs="?", type=Path, default=GOLDEN)
     commands.add_parser("prompt", help="version the system prompt in Phoenix")
     experiment = commands.add_parser(

@@ -17,6 +17,7 @@ class Case:
     reference: str | None = None  # golden answer, for the reference-based judge
     category: str = "factual"
     added_in: str = "v1"  # golden dataset version that introduced the case
+    id: str | None = None  # stable across edits, so Phoenix versions an edit as an edit
 
     @property
     def off_topic(self) -> bool:

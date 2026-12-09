@@ -21,6 +21,7 @@ CITATION = re.compile(r"\[(\d+)\]")
 def to_example(case: Case) -> dict[str, Any]:
     """One golden dataset row: what goes in, what should come out, and how to slice it."""
     return {
+        "id": case.id,
         "input": {"question": case.question},
         "output": {"chunk_id": case.expected, "reference": case.reference},
         "metadata": {"category": case.category, "added_in": case.added_in},

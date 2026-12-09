@@ -3,9 +3,10 @@ from rag.experiments import NOT_APPLICABLE, answer_task, cites_sources, right_so
 
 
 def test_golden_case_becomes_a_dataset_example():
-    case = Case("Frais ?", "cartes#frais", "2 %", category="factual", added_in="v2")
+    case = Case("Frais ?", "cartes#frais", "2 %", category="factual", added_in="v2", id="q07")
 
     assert to_example(case) == {
+        "id": "q07",
         "input": {"question": "Frais ?"},
         "output": {"chunk_id": "cartes#frais", "reference": "2 %"},
         "metadata": {"category": "factual", "added_in": "v2"},
