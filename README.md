@@ -59,6 +59,19 @@ The corpus is French, yet an English question gets an English answer, and the mo
 
 Latency: about 1 s for retrieval and 10 to 18 s for generation with `gemma4` and reasoning on, on a laptop. `OLLAMA_THINK=false` answers in about 2 s, but small models then follow the rules less reliably (answer language especially). On Bedrock, Claude answers in a few seconds.
 
+## Chat frontend
+
+`web/` is a Next.js chat page built from [prompt-kit](https://www.prompt-kit.com/chat-ui) components (shadcn/ui, Tailwind). It calls the deployed API through a server route (`web/src/app/api/ask/route.ts`), so the API URL never reaches the browser and API Gateway needs no CORS setup. Answers show their numbered sources (hover a chip for the full heading path and similarity score), and gate refusals say that the model was not called.
+
+```bash
+cd web
+cp .env.example .env.local   # RAG_API_URL: lstk terraform -chdir=infra output -raw api_endpoint
+pnpm install
+pnpm dev                     # http://localhost:3000
+```
+
+Each question is sent alone, like the API expects: the page keeps the conversation on screen but sends no history.
+
 ## Reuse it for a client
 
 1. Replace the Markdown files in `corpus/` with the client's documentation.
@@ -78,6 +91,7 @@ src/rag/
   cli.py         rag ingest | ask | eval
   aws_lambda.py  Lambda handler behind API Gateway
 infra/           Terraform: S3, Lambda, API Gateway, CloudWatch alarm (LocalStack or AWS)
+web/             Next.js chat frontend (prompt-kit components)
 corpus/          fictional bank documentation (replace per client)
 eval/            labelled questions
 tests/           unit tests with deterministic test doubles, no network
