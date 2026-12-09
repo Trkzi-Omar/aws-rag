@@ -1,0 +1,20 @@
+{"question": "Combien coûte un retrait d'argent au Maroc avec une Visa Classic ?", "expected": "cartes-bancaires#frais-a-l-etranger"}
+{"question": "Quel est le plafond de retrait de la carte Gold ?", "expected": "cartes-bancaires#gamme-de-cartes"}
+{"question": "Est-ce que ma carte couvre l'annulation de voyage ?", "expected": "cartes-bancaires#assurances-incluses"}
+{"question": "J'ai perdu ma carte, que dois-je faire ?", "expected": "opposition-et-fraude#faire-opposition-sur-une-carte-perdue-ou-volee"}
+{"question": "Je vois un paiement que je n'ai pas fait sur mon relevé", "expected": "opposition-et-fraude#paiements-frauduleux"}
+{"question": "Un conseiller m'a demandé mon code reçu par SMS, c'est normal ?", "expected": "opposition-et-fraude#ce-que-banque-demo-ne-demande-jamais"}
+{"question": "Combien de temps prend un virement vers l'Allemagne ?", "expected": "virements#virement-sepa"}
+{"question": "Quels sont les frais pour envoyer de l'argent aux États-Unis ?", "expected": "virements#virement-international-hors-sepa"}
+{"question": "Pourquoi je ne peux envoyer que 1000 euros à mon nouveau bénéficiaire ?", "expected": "virements#plafonds-et-ajout-d-un-beneficiaire"}
+{"question": "Quel taux pour un prêt immobilier sur 20 ans ?", "expected": "credit-immobilier#taux-indicatifs"}
+{"question": "Quel apport faut-il pour acheter un appartement ?", "expected": "credit-immobilier#conditions-d-octroi"}
+{"question": "Puis-je prendre une assurance de prêt ailleurs que chez vous ?", "expected": "credit-immobilier#assurance-emprunteur"}
+{"question": "Combien rapporte le livret ?", "expected": "epargne#livret-demo"}
+{"question": "Les intérêts de mon épargne sont-ils imposés ?", "expected": "epargne#fiscalite"}
+{"question": "Quels documents fournir pour ouvrir un compte ?", "expected": "ouverture-de-compte#pieces-justificatives"}
+{"question": "Mon fils de 14 ans peut-il avoir un compte ?", "expected": "ouverture-de-compte#mineurs"}
+{"question": "What documents do I need to open an account?", "expected": "ouverture-de-compte#pieces-justificatives"}
+{"question": "Quel est le cours de l'action Tesla aujourd'hui ?", "expected": null}
+{"question": "Donne-moi une recette de tajine", "expected": null}
+{"question": "Qui a gagné la dernière Coupe du monde de football ?", "expected": null}
