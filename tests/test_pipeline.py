@@ -22,7 +22,7 @@ def chat() -> RecordingChat:
 
 @pytest.fixture
 def pipeline(chunks, embedder, chat) -> RagPipeline:
-    return RagPipeline(VectorIndex.build(chunks, embedder), embedder, chat, min_score=0.5)
+    return RagPipeline(VectorIndex.build(chunks, embedder), embedder, chat, top_k=4, min_score=0.5)
 
 
 def test_answer_is_generated_from_retrieved_sources(pipeline, chat):

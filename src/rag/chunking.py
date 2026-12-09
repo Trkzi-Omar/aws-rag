@@ -32,7 +32,8 @@ def load_corpus(corpus_dir: Path) -> list[Chunk]:
 
 def chunk_markdown(source: str, markdown: str, max_chars: int = MAX_CHARS) -> list[Chunk]:
     """One chunk per `##` section; sections longer than `max_chars` are packed by paragraph."""
-    doc_title = Path(source).stem
+    stem = Path(source).stem
+    doc_title = stem
     sections: list[tuple[str, list[str]]] = []
     for line in markdown.splitlines():
         if line.startswith("# "):
@@ -48,7 +49,7 @@ def chunk_markdown(source: str, markdown: str, max_chars: int = MAX_CHARS) -> li
             suffix = f"-{part}" if part else ""
             chunks.append(
                 Chunk(
-                    id=f"{Path(source).stem}#{_slug(heading)}{suffix}",
+                    id=f"{stem}#{_slug(heading)}{suffix}",
                     source=source,
                     title=f"{doc_title} > {heading}",
                     text=text,

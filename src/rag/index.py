@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict
+from itertools import batched
 from pathlib import Path
 
 import numpy as np
@@ -23,10 +24,8 @@ class VectorIndex:
     @classmethod
     def build(cls, chunks: list[Chunk], embedder: Embedder) -> "VectorIndex":
         texts = [c.embedding_text for c in chunks]
-        batches = [
-            embedder.embed(texts[i : i + BATCH_SIZE]) for i in range(0, len(texts), BATCH_SIZE)
-        ]
-        return cls(chunks, np.vstack(batches), embedder.name)
+        vectors = np.vstack([embedder.embed(list(b)) for b in batched(texts, BATCH_SIZE)])
+        return cls(chunks, vectors, embedder.name)
 
     def search(self, query_vector: np.ndarray, k: int) -> list[tuple[Chunk, float]]:
         scores = self.vectors @ _normalize(query_vector.reshape(1, -1))[0]

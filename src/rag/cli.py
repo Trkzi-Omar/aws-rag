@@ -14,7 +14,7 @@ from rag.config import Settings
 from rag.evaluation import evaluate, load_cases, summarize
 from rag.index import VectorIndex
 from rag.pipeline import RagPipeline
-from rag.providers import build_providers
+from rag.providers import build_chat, build_embedder
 
 console = Console()
 
@@ -30,7 +30,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings.from_env()
-    embedder, chat = build_providers(settings)
+    embedder = build_embedder(settings)
 
     if args.command == "ingest":
         started = time.perf_counter()
@@ -43,6 +43,8 @@ def main() -> None:
         )
         return
 
+    # Only `ask` needs the chat model: `eval` measures retrieval alone.
+    chat = build_chat(settings) if args.command == "ask" else None
     pipeline = RagPipeline(
         VectorIndex.load(settings.index_dir, embedder),
         embedder,
@@ -78,7 +80,7 @@ def _eval(pipeline: RagPipeline, path: Path) -> None:
     table = Table("", "Question", "Expected", "Rank")
     for r in results:
         mark = "[green]✓[/]" if r.passed else "[red]✗[/]"
-        rank = "refused" if r.case.expected is None and r.passed else str(r.rank or "-")
+        rank = "refused" if r.refused else str(r.rank or "-")
         table.add_row(mark, r.case.question, r.case.expected or "(out of scope)", rank)
     console.print(table)
 

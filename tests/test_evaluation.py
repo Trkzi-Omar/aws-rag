@@ -7,8 +7,11 @@ from rag.evaluation import Case, Result, load_cases, summarize
 
 def test_load_cases_reads_jsonl_with_out_of_scope_entries(tmp_path):
     path = tmp_path / "cases.jsonl"
-    rows = [{"question": "Frais ?", "expected": "cartes#frais"}, {"question": "Météo ?"}]
-    path.write_text("\n".join(json.dumps({"expected": None} | r) for r in rows) + "\n")
+    rows = [
+        {"question": "Frais ?", "expected": "cartes#frais"},
+        {"question": "Météo ?", "expected": None},
+    ]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
 
     assert load_cases(path) == [Case("Frais ?", "cartes#frais"), Case("Météo ?", None)]
 

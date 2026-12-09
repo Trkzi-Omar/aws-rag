@@ -25,9 +25,13 @@ class Result:
         return None
 
     @property
+    def refused(self) -> bool:
+        return not self.retrieved
+
+    @property
     def passed(self) -> bool:
         if self.case.expected is None:
-            return not self.retrieved
+            return self.refused
         return self.rank is not None
 
 
