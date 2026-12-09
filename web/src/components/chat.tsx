@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowUp, FileText, ShieldOff } from "lucide-react"
+import { ArrowUp, ArrowUpRight, FileText, ShieldOff } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -27,9 +27,9 @@ type Turn = { role: "user"; text: string } | { role: "assistant"; answer: RagAns
 type Failure = { text: string; question: string }
 
 const SUGGESTIONS = [
-  "J'ai perdu ma carte, que dois-je faire ?",
-  "Quel est le plafond de retrait de la carte Gold ?",
-  "Combien coûte un virement international ?",
+  "J'ai perdu ma carte, que dois-je faire\u00a0?",
+  "Quel est le plafond de retrait de la carte Gold\u00a0?",
+  "Combien coûte un virement international\u00a0?",
   "How much is a cash withdrawal in the US?",
 ]
 
@@ -67,30 +67,28 @@ export function Chat() {
 
   return (
     <div className="flex h-dvh w-full flex-col">
-      <header className="bg-card/80 border-b backdrop-blur-sm">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4">
-          <h1 className="flex items-center gap-2.5 text-[17px] font-light tracking-tight">
-            <span aria-hidden className="bg-signal size-2.5 rotate-45 rounded-[2px]" />
-            <span>
-              Assistant <span className="font-semibold">service</span>{" "}
-              <span className="text-muted-foreground">client</span>
-            </span>
+      {/* Type scale: 11 mono labels, 13 meta, 15 body, 34/44 display. Spacing: 4px steps. */}
+      <header className="bg-card border-b">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-4 sm:px-6">
+          <h1 className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em]">
+            <span aria-hidden className="bg-signal size-2 rotate-45 rounded-[1px]" />
+            Assistant service client
           </h1>
-          <p className="text-muted-foreground hidden font-mono text-[11px] tracking-[0.18em] uppercase sm:block">
+          <p className="text-muted-foreground hidden font-mono text-[11px] tracking-[0.12em] uppercase sm:block">
             Documentation · sources citées
           </p>
         </div>
       </header>
 
-      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
+      <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-4 sm:px-6">
       <ChatContainerRoot className="relative flex-1">
-        <ChatContainerContent className="gap-6 py-6">
+        <ChatContainerContent className="gap-8 py-8">
           {turns.length === 0 && <EmptyState onPick={ask} />}
           {turns.map((turn, i) => (
             <TurnView key={i} turn={turn} />
           ))}
           {loading && (
-            <Loader variant="text-shimmer" text="Recherche dans la documentation…" className="font-mono text-xs" />
+            <Loader variant="text-shimmer" text="Recherche dans la documentation…" className="text-[13px]" />
           )}
           {failure && (
             <div className="flex flex-col items-start gap-2">
@@ -126,13 +124,13 @@ function Composer({ busy, onSend }: { busy: boolean; onSend: (q: string) => void
   }
 
   return (
-    <div className="pb-4">
+    <div className="pb-6">
       <PromptInput
         value={input}
         onValueChange={setInput}
         isLoading={busy}
         onSubmit={send}
-        className="bg-card focus-within:border-signal/60 rounded-xl shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-12px_rgb(0_0_0/0.12)] transition-colors"
+        className="bg-card rounded-2xl border-transparent shadow-[0_1px_2px_rgb(28_25_23/0.06),0_8px_24px_-8px_rgb(28_25_23/0.14)] transition-shadow focus-within:shadow-[0_0_0_1px_var(--signal),0_8px_24px_-8px_rgb(28_25_23/0.14)]"
       >
         <PromptInputTextarea
           placeholder="Posez votre question…"
@@ -140,13 +138,13 @@ function Composer({ busy, onSend }: { busy: boolean; onSend: (q: string) => void
           aria-label="Votre question"
         />
         <PromptInputActions className="justify-between px-2 pt-1">
-          <span className="text-muted-foreground text-xs">
+          <span className="text-muted-foreground text-[12px]">
             Chaque question est traitée seule. Ne saisissez jamais vos codes ou numéros de carte.
           </span>
           <PromptInputAction tooltip="Envoyer">
             <Button
               size="icon"
-              className="rounded-md transition-transform active:scale-95"
+              className="hover:bg-signal hover:text-primary rounded-lg transition-[background-color,color,transform] active:scale-95"
               disabled={!canSend}
               onClick={send}
               aria-label="Envoyer"
@@ -162,30 +160,24 @@ function Composer({ busy, onSend }: { busy: boolean; onSend: (q: string) => void
 
 function EmptyState({ onPick }: { onPick: (q: string) => void }) {
   return (
-    <div className="flex flex-col items-center gap-10 pt-14 text-center sm:pt-20">
-      <div className="flex flex-col items-center gap-4">
-        <span className="bg-card text-muted-foreground inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] tracking-[0.16em] uppercase shadow-xs">
-          <span aria-hidden className="bg-signal size-1.5 rounded-full" />
-          Réponses sourcées
-        </span>
-        <h2 className="text-4xl font-normal tracking-tight text-balance sm:text-5xl">
+    <div className="flex flex-col items-center gap-10 pt-16 text-center sm:pt-24">
+      <div className="flex max-w-xl flex-col items-center gap-3">
+        <h2 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-balance sm:text-[44px]">
           Comment pouvons&#8209;nous vous aider&nbsp;?
         </h2>
-        <p className="text-muted-foreground max-w-md text-base text-pretty">
+        <p className="text-muted-foreground max-w-md text-[15px] leading-relaxed text-pretty">
           Cartes, virements, opposition, frais : posez votre question en français ou en anglais.
         </p>
       </div>
       <div className="grid w-full gap-2 sm:grid-cols-2">
-        {SUGGESTIONS.map((s, i) => (
+        {SUGGESTIONS.map((s) => (
           <PromptSuggestion
             key={s}
             onClick={() => onPick(s)}
-            className="bg-card hover:border-signal/50 hover:bg-card group h-auto justify-start gap-3 rounded-lg px-4 py-3 text-left text-sm font-normal whitespace-normal shadow-xs transition-colors"
+            className="bg-card hover:border-signal hover:bg-card group h-auto w-full justify-between gap-4 rounded-xl px-4 py-3.5 text-left text-[14px] font-normal whitespace-normal transition-colors"
           >
-            <span className="text-muted-foreground group-hover:text-signal font-mono text-[11px] tabular-nums transition-colors">
-              {String(i + 1).padStart(2, "0")}
-            </span>
             <span>{s}</span>
+            <ArrowUpRight className="text-muted-foreground group-hover:text-signal-ink size-4 shrink-0 transition-colors" />
           </PromptSuggestion>
         ))}
       </div>
@@ -197,7 +189,7 @@ function TurnView({ turn }: { turn: Turn }) {
   if (turn.role === "user") {
     return (
       <Message className="justify-end">
-        <MessageContent className="bg-primary text-primary-foreground max-w-[80%] rounded-lg rounded-br-sm px-4 py-2.5">
+        <MessageContent className="bg-primary text-primary-foreground max-w-[80%] rounded-2xl rounded-br-md px-4 py-2.5 text-[15px]">
           {turn.text}
         </MessageContent>
       </Message>
@@ -206,14 +198,14 @@ function TurnView({ turn }: { turn: Turn }) {
 
   const { answer } = turn
   return (
-    <Message className="bg-card flex-col items-start gap-3 rounded-xl border p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
-      <Markdown className="prose prose-sm dark:prose-invert prose-a:text-signal max-w-none">
+    <Message className="bg-card flex-col items-start gap-4 rounded-2xl border p-6">
+      <Markdown className="prose dark:prose-invert prose-a:text-signal-ink max-w-none text-[15px]/[1.65] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-3">
         {answer.answer}
       </Markdown>
       {answer.grounded ? (
         <SourceList sources={answer.sources} />
       ) : (
-        <p className="text-muted-foreground flex items-center gap-2 border-t pt-3 text-xs">
+        <p className="text-muted-foreground flex w-full items-center gap-2 border-t pt-4 text-[13px]">
           <span className="bg-muted grid size-6 shrink-0 place-items-center rounded-md">
             <ShieldOff className="size-3.5" />
           </span>
@@ -227,18 +219,18 @@ function TurnView({ turn }: { turn: Turn }) {
 // Numbered like the prompt, so [1] in the answer is the first chip.
 function SourceList({ sources }: { sources: RagSource[] }) {
   return (
-    <div className="flex w-full flex-wrap items-center gap-1.5 border-t pt-3">
-      <span className="text-muted-foreground mr-1 inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.14em] uppercase">
-        <FileText className="text-signal size-3.5" />
+    <div className="flex w-full flex-wrap items-center gap-2 border-t pt-4">
+      <span className="text-muted-foreground mr-1 inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.12em] uppercase">
+        <FileText className="text-signal-ink size-3.5" />
         Sources
       </span>
       {sources.map((source, i) => (
         <HoverCard key={source.title}>
           <HoverCardTrigger
             render={<span />}
-            className="bg-background text-muted-foreground hover:border-signal/50 hover:text-foreground inline-flex h-7 max-w-64 cursor-default items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors"
+            className="bg-background text-muted-foreground hover:border-signal hover:text-foreground inline-flex h-7 max-w-64 cursor-default items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors"
           >
-            <span className="text-signal font-mono font-medium tabular-nums">{i + 1}</span>
+            <span className="text-signal-ink font-mono font-medium tabular-nums">{i + 1}</span>
             <span className="truncate">{source.title.split(" > ").at(-1)}</span>
           </HoverCardTrigger>
           <HoverCardContent>
