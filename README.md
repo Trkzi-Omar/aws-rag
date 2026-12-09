@@ -8,18 +8,7 @@ It runs fully local with [Ollama](https://ollama.com), and the same code runs on
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph Ingest["rag ingest (offline)"]
-        D[Markdown docs] --> C[Chunk per section<br/>+ heading path] --> E1[Embed] --> I[(Vector index)]
-    end
-    subgraph Ask["rag ask (online)"]
-        Q[Question] --> E2[Embed] --> S[Top-k cosine search] --> G{score ≥ min_score?}
-        G -- no --> R[Refuse, model not called]
-        G -- yes --> P[Prompt with numbered sources] --> L[LLM] --> A[Answer with citations]
-    end
-    I -.-> S
-```
+![How the pipeline works](docs/diagrams/pipeline.png)
 
 Design choices that matter in production:
 
@@ -95,6 +84,8 @@ tests/           unit tests with deterministic test doubles, no network
 ## Going to production on AWS
 
 This repository keeps every step visible. In production, each one maps to a managed service:
+
+![The same pipeline on AWS](docs/diagrams/aws.png)
 
 | Step | Here | On AWS |
 |---|---|---|
