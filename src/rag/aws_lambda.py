@@ -1,12 +1,14 @@
 """AWS Lambda entry point behind API Gateway: POST {"question": "..."} returns the answer as JSON.
 
 The index built by `rag ingest` is published to S3 (RAG_INDEX_BUCKET) and copied to /tmp
-once per container, so warm invocations only pay for the question.
+once per container, so warm invocations only pay for the question. Each answer logs one
+JSON line that CloudWatch metric filters turn into question and refusal counts.
 """
 
 import base64
 import json
 import os
+import time
 from functools import cache
 
 from rag.config import Settings
@@ -24,7 +26,14 @@ def handler(event: dict, context: object) -> dict:
     except (json.JSONDecodeError, KeyError, TypeError):
         return _response(400, {"error": 'expected a JSON body {"question": "..."}'})
 
-    answer = _pipeline().ask(question)
+    pipeline = _pipeline()  # cold start (S3 download, index load) stays out of the latency
+    started = time.perf_counter()
+    answer = pipeline.ask(question)
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    # Never log the question itself: customers type personal data into chat boxes.
+    log = {"event": "answer", "refused": int(not answer.grounded), "latency_ms": latency_ms}
+    print(json.dumps(log))
+
     sources = [{"title": c.title, "score": round(s, 2)} for c, s in answer.sources]
     return _response(200, {"answer": answer.text, "grounded": answer.grounded, "sources": sources})
 

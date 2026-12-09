@@ -31,6 +31,15 @@ def test_refusal_is_not_grounded():
     assert payload["sources"] == []
 
 
+def test_logs_one_json_line_without_the_question(capsys):
+    call('{"question": "Combien coûte un virement ?"}')
+
+    log = json.loads(capsys.readouterr().out)
+    assert log["event"] == "answer"
+    assert log["refused"] == 0
+    assert "virement" not in json.dumps(log)
+
+
 def test_base64_body_from_api_gateway():
     status, _ = call("eyJxdWVzdGlvbiI6ICJ2aXJlbWVudCJ9", isBase64Encoded=True)
 
