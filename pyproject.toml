@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-bedrock = ["anthropic[bedrock]>=0.70", "boto3>=1.35"]
+bedrock = ["anthropic[bedrock]>=2.0", "boto3>=1.35"]
 
 [project.scripts]
 rag = "rag.cli:main"
