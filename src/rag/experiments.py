@@ -51,10 +51,10 @@ def right_sources(output: dict, expected: dict) -> tuple:
     return float(hit), "hit" if hit else "miss"
 
 
-def cites_sources(output: dict) -> tuple:
+def cites_sources(output: dict, expected: dict) -> tuple:
     """Format: a grounded answer cites at least one source, and only sources it was given."""
-    if not output["sources"]:
-        return NOT_APPLICABLE
+    if not output["sources"] or expected["chunk_id"] is None:
+        return NOT_APPLICABLE  # nothing to cite, or the right answer is "I don't know"
     cited = {int(n) for n in CITATION.findall(output["answer"])}
     valid = set(range(1, len(output["sources"]) + 1))
     if not cited:

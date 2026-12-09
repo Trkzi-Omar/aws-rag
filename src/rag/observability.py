@@ -10,6 +10,7 @@ so the core package, the tests and the Lambda never load it.
 - Experiment: one prompt on one dataset version, scored by code evaluators and LLM judges.
 """
 
+import base64
 import os
 from typing import Any
 
@@ -99,6 +100,11 @@ def get_prompt(phoenix, version_id: str):
     return phoenix.prompts.get(prompt_version_id=version_id)
 
 
+def version_number(global_id: str) -> int:
+    """Phoenix ids are base64 of "PromptVersion:<n>"; with a single prompt, n is its version."""
+    return int(base64.b64decode(global_id).decode().rsplit(":", 1)[1])
+
+
 def prompt_text(version) -> str:
     return version.format().messages[0]["content"]
 
@@ -162,11 +168,14 @@ def _verdict(judge, **eval_input: str) -> tuple:
 
 
 def run_experiment(phoenix, pipeline: RagPipeline, dataset, prompt, settings: Settings):
+    # Versions are numbered by position, oldest first, so names read "prompt v2 x golden v3".
+    golden = len(phoenix.datasets.get_dataset_versions(dataset=DATASET))
+    name = f"prompt v{version_number(prompt.id)} x golden v{golden} ({dataset.example_count} q)"
     return phoenix.experiments.run_experiment(
         dataset=dataset,
         task=answer_task(pipeline),
         evaluators=CODE_EVALUATORS + llm_evaluators(settings),
-        experiment_name=f"prompt {prompt.id} on {dataset.example_count} questions",
+        experiment_name=name,
         experiment_metadata={
             "prompt_version_id": prompt.id,
             "dataset_version_id": dataset.version_id,

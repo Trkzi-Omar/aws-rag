@@ -146,7 +146,7 @@ def _experiment(settings: Settings, cases: list[Case], prompt_version: str | Non
 
 def _print_experiment(ran: dict, dataset) -> None:
     """Mean score per evaluator, then every failure with the judge's or the check's reason."""
-    questions = {e["id"]: e["input"]["question"] for e in dataset.examples}
+    questions = {e["node_id"]: e["input"]["question"] for e in dataset.examples}
     question_of_run = {r["id"]: questions[r["dataset_example_id"]] for r in ran["task_runs"]}
     scores: dict[str, list[float]] = {}
     failures = Table("Evaluator", "Question", "Label", "Why")

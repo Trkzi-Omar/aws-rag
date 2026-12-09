@@ -34,12 +34,14 @@ def test_right_sources_scores_hits_and_off_topic_refusals():
 
 
 def test_cites_sources_requires_known_citations():
-    two_sources = ["a", "b"]
+    two_sources, golden = ["a", "b"], {"chunk_id": "a", "reference": "Gratuit."}
 
-    assert cites_sources({"answer": "Gratuit [2].", "sources": two_sources}) == (1.0, "cited")
-    assert cites_sources({"answer": "Gratuit.", "sources": two_sources}) == (0.0, "no citation")
-    assert cites_sources({"answer": "Gratuit [3].", "sources": two_sources})[:2] == (
-        0.0,
-        "unknown source",
-    )
-    assert cites_sources({"answer": "Je ne sais pas.", "sources": []}) == NOT_APPLICABLE
+    def check(answer, sources=two_sources, expected=golden):
+        return cites_sources({"answer": answer, "sources": sources}, expected)
+
+    assert check("Gratuit [2].") == (1.0, "cited")
+    assert check("Gratuit.") == (0.0, "no citation")
+    assert check("Gratuit [3].")[:2] == (0.0, "unknown source")
+    assert check("Je ne sais pas.", sources=[]) == NOT_APPLICABLE
+    # A correct "not in the docs" refusal has nothing to cite, even with sources retrieved.
+    assert check("Je ne sais pas.", expected={"chunk_id": None, "reference": "?"}) == NOT_APPLICABLE

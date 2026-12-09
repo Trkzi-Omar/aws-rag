@@ -15,7 +15,7 @@ Design choices that matter in production:
 - **Heading-aware chunking.** One chunk per `##` section, prefixed with its heading path (`Cartes bancaires > Frais à l'étranger`), so a short section still carries its context into the embedding.
 - **Relevance gate before the LLM.** If no chunk reaches `RAG_MIN_SCORE`, the assistant refuses without calling the model: it cannot hallucinate an answer it was never asked to write, and the call costs nothing.
 - **Grounded, cited answers.** Sources are numbered in the prompt and every fact must cite one. Sources are treated as data, never as instructions (prompt-injection guard).
-- **Retrieval is measured, not assumed.** `rag eval` scores retrieval on a labelled question set (hit rate, MRR, out-of-scope refusals) without calling the LLM, so the threshold and chunking can be tuned in seconds. `rag eval --generation` then has an LLM judge check that each answer is faithful to its sources.
+- **Retrieval is measured, not assumed.** `rag eval` scores retrieval on a labelled question set (hit rate, MRR, out-of-scope refusals) without calling the LLM, so the threshold and chunking can be tuned in seconds. `rag experiment` then scores the answers in Phoenix, against a versioned golden dataset and a versioned prompt.
 - **Traced with OpenTelemetry.** Each question is a trace (retrieved chunks and scores, prompt, answer) in the OpenInference format, viewable in [Phoenix](https://github.com/Arize-ai/phoenix). Without a collector configured, tracing is a no-op.
 - **No silent index corruption.** The index records which embedding model built it and refuses to load with another one.
 - **Swappable providers.** `Embedder` and `ChatModel` are two small protocols: Ollama for local work, Bedrock for production.
@@ -58,19 +58,30 @@ The corpus is French, yet an English question gets an English answer, and the mo
 
 ![Cross-lingual answer](docs/screenshots/ask-english.png)
 
-### Tracing and generation eval with Phoenix
+### Experiments with Phoenix: versioned golden dataset and prompt
 
-The retrieval eval runs in CI at no cost, but it cannot catch an answer that misreads its sources. For that, `--generation` answers every in-scope question and runs Phoenix's faithfulness evaluator (LLM-as-judge) on a local Ollama model, through its OpenAI-compatible API, so nothing leaves the laptop:
+The retrieval eval runs in CI at no cost, but it cannot catch an answer that misreads its sources or misses the point. That is the job of Phoenix experiments, run on a local Ollama model so nothing leaves the laptop:
 
 ```bash
 # Auth off: a local, single-user Phoenix
 docker run -d -p 6006:6006 -e PHOENIX_ENABLE_AUTH=false arizephoenix/phoenix:latest
 uv sync --extra phoenix
 export PHOENIX_COLLECTOR_ENDPOINT=http://localhost:6006
-uv run rag eval --generation
+uv run rag experiment
 ```
 
-Open http://localhost:6006, project `aws-rag`: each question is a trace (`eval case` > `ask` > `retrieve`, `generate`) with every retrieved chunk and its score, including those below `RAG_MIN_SCORE`, the full prompt, and the judge's verdict and explanation as a `faithfulness` annotation. `rag ask` is traced the same way. The judge defaults to the chat model; `RAG_JUDGE_MODEL` picks another one, ideally stronger than the model it judges.
+- **Golden dataset.** `eval/questions.jsonl` is synced to the `rag-golden` dataset. Each question has a stable id, a category, the chunk that answers it and a reference answer. Every sync that adds, edits or removes a question makes a new version; older ones stay runnable.
+- **Prompt.** The system prompt in the code is the source of truth. Each change becomes a new version of `rag-system-prompt`, and every experiment records the version it ran. `--prompt VERSION_ID` reruns an older one.
+- **Four evaluators, three kinds:**
+
+| Evaluator | Kind | Checks | Blind spot |
+|---|---|---|---|
+| `right_sources` | code, deterministic | the expected chunk was retrieved, or an off-topic question was refused | says nothing about the answer |
+| `cites_sources` | code, deterministic | a grounded answer cites only sources it was given | a cited answer can still be wrong |
+| `faithfulness` | LLM judge, reference-free | every claim is supported by the sources (no hallucination) | a faithful answer can miss the point |
+| `matches_reference` | LLM judge, reference-based | the answer gives the golden answer's key facts | needs a human-written reference, and is only as good as it |
+
+Experiments are named `prompt vN x golden vM`, so Phoenix's compare view shows what each prompt or dataset change did, question by question. `rag ask` is traced too: each question is a trace with every retrieved chunk and its score, the full prompt and the answer.
 
 Latency: about 1 s for retrieval and 10 to 18 s for generation with `gemma4` and reasoning on, on a laptop. `OLLAMA_THINK=false` answers in about 2 s, but small models then follow the rules less reliably (answer language especially). On Bedrock, Claude answers in a few seconds.
 
@@ -102,9 +113,10 @@ src/rag/
   providers.py   Ollama and Bedrock embedding and chat backends
   index.py       persisted cosine index, embedder consistency check
   pipeline.py    retrieve, relevance gate, prompt, generate
-  evaluation.py  hit rate, MRR, refusal rate; faithfulness with an LLM judge
-  observability.py  Phoenix tracing and the Ollama judge (optional extra)
-  cli.py         rag ingest | ask | eval [--generation]
+  evaluation.py  hit rate, MRR, refusal rate (CI, no LLM)
+  experiments.py experiment task and code evaluators
+  observability.py  Phoenix: tracing, dataset and prompt versions, LLM judges
+  cli.py         rag ingest | ask | eval | dataset | prompt | experiment
   aws_lambda.py  Lambda handler behind API Gateway
 infra/           Terraform: S3, Lambda, API Gateway, CloudWatch alarm (LocalStack or AWS)
 web/             Next.js chat frontend (prompt-kit components)
