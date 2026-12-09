@@ -57,20 +57,19 @@ def main() -> None:
 
 
 def _ask(pipeline: RagPipeline, question: str) -> None:
-    console.print(f"[bold]Q:[/] {question}\n")
     started = time.perf_counter()
     answer = pipeline.ask(question)
     elapsed = time.perf_counter() - started
 
-    style = "green" if answer.grounded else "yellow"
-    console.print(Panel(Markdown(answer.text), title=pipeline.chat.name, border_style=style))
-    if answer.sources:
+    if answer.grounded:
+        console.print(Panel(Markdown(answer.text), title=pipeline.chat.name, border_style="green"))
         table = Table("#", "Source", "Score", box=None)
         for i, (chunk, score) in enumerate(answer.sources, start=1):
             table.add_row(str(i), chunk.title, f"{score:.2f}")
         console.print(table)
     else:
-        console.print(f"[yellow]No source above min_score={pipeline.min_score}: model not called.")
+        title = f"no source above min_score={pipeline.min_score}, model not called"
+        console.print(Panel(answer.text, title=title, border_style="yellow"))
     console.print(f"[dim]{elapsed:.1f}s[/]")
 
 
