@@ -1,5 +1,8 @@
 """Retrieve, gate on relevance, then generate a cited answer."""
 
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from html import escape
 
@@ -8,6 +11,7 @@ from openinference.semconv.trace import MessageAttributes as Msg
 from openinference.semconv.trace import OpenInferenceSpanKindValues as Kind
 from openinference.semconv.trace import SpanAttributes as Attr
 from opentelemetry import trace
+from opentelemetry.trace import Span
 
 from rag.chunking import Chunk
 from rag.index import VectorIndex
@@ -68,32 +72,24 @@ class RagPipeline:
         self.no_answer = no_answer
 
     def retrieve(self, question: str) -> list[tuple[Chunk, float]]:
-        with tracer.start_as_current_span("retrieve") as span:
-            span.set_attributes(
-                {
-                    Attr.OPENINFERENCE_SPAN_KIND: Kind.RETRIEVER.value,
-                    Attr.INPUT_VALUE: question,
-                    Attr.METADATA: f'{{"min_score": {self.min_score}}}',
-                }
-            )
+        with trace_step("retrieve", Kind.RETRIEVER, question) as span:
             hits = self.index.search(self.embedder.embed([question])[0], self.top_k)
-            # Every hit is traced, kept or not, to show how close the rejected ones came.
-            for i, (chunk, score) in enumerate(hits):
-                prefix = f"{Attr.RETRIEVAL_DOCUMENTS}.{i}."
+            if span.is_recording():
+                # Every hit is traced, kept or not, to show how close the rejected ones came.
+                docs = [
+                    {Doc.DOCUMENT_ID: c.id, Doc.DOCUMENT_CONTENT: c.text, Doc.DOCUMENT_SCORE: s}
+                    for c, s in hits
+                ]
                 span.set_attributes(
                     {
-                        prefix + Doc.DOCUMENT_ID: chunk.id,
-                        prefix + Doc.DOCUMENT_CONTENT: chunk.text,
-                        prefix + Doc.DOCUMENT_SCORE: score,
+                        Attr.METADATA: json.dumps({"min_score": self.min_score}),
+                        **_indexed(Attr.RETRIEVAL_DOCUMENTS, docs),
                     }
                 )
             return [(chunk, score) for chunk, score in hits if score >= self.min_score]
 
     def ask(self, question: str) -> Answer:
-        with tracer.start_as_current_span("ask") as span:
-            span.set_attributes(
-                {Attr.OPENINFERENCE_SPAN_KIND: Kind.CHAIN.value, Attr.INPUT_VALUE: question}
-            )
+        with trace_step("ask", Kind.CHAIN, question) as span:
             answer = self._answer(question)
             span.set_attribute(Attr.OUTPUT_VALUE, answer.text)
             return answer
@@ -108,27 +104,49 @@ class RagPipeline:
         return Answer(self._generate(build_prompt(question, sources)), sources)
 
     def _generate(self, prompt: str) -> str:
-        with tracer.start_as_current_span("generate") as span:
-            messages = [("system", self.system_prompt), ("user", prompt)]
-            span.set_attributes(
-                {Attr.OPENINFERENCE_SPAN_KIND: Kind.LLM.value, Attr.LLM_MODEL_NAME: self.chat.name}
-            )
-            for i, (role, content) in enumerate(messages):
-                prefix = f"{Attr.LLM_INPUT_MESSAGES}.{i}."
-                span.set_attributes(
-                    {prefix + Msg.MESSAGE_ROLE: role, prefix + Msg.MESSAGE_CONTENT: content}
-                )
+        with trace_step("generate", Kind.LLM, prompt) as span:
             text = self.chat.generate(self.system_prompt, prompt)
-            prefix = f"{Attr.LLM_OUTPUT_MESSAGES}.0."
-            span.set_attributes(
-                {prefix + Msg.MESSAGE_ROLE: "assistant", prefix + Msg.MESSAGE_CONTENT: text}
-            )
+            if span.is_recording():
+                messages = [
+                    {Msg.MESSAGE_ROLE: "system", Msg.MESSAGE_CONTENT: self.system_prompt},
+                    {Msg.MESSAGE_ROLE: "user", Msg.MESSAGE_CONTENT: prompt},
+                ]
+                answer = [{Msg.MESSAGE_ROLE: "assistant", Msg.MESSAGE_CONTENT: text}]
+                span.set_attributes(
+                    {
+                        Attr.LLM_MODEL_NAME: self.chat.name,
+                        **_indexed(Attr.LLM_INPUT_MESSAGES, messages),
+                        **_indexed(Attr.LLM_OUTPUT_MESSAGES, answer),
+                    }
+                )
             return text
 
 
-def build_prompt(question: str, sources: list[tuple[Chunk, float]]) -> str:
-    blocks = "\n".join(
+@contextmanager
+def trace_step(name: str, kind: Kind, input_value: str) -> Iterator[Span]:
+    """A span of OpenInference `kind` with its input set; attributes cost nothing untraced."""
+    with tracer.start_as_current_span(name) as span:
+        if span.is_recording():
+            span.set_attributes(
+                {Attr.OPENINFERENCE_SPAN_KIND: kind.value, Attr.INPUT_VALUE: input_value}
+            )
+        yield span
+
+
+def _indexed(base: str, items: list[dict]) -> dict:
+    """Flatten a list into OpenInference's `base.<i>.<key>` attributes."""
+    return {
+        f"{base}.{i}.{key}": value for i, item in enumerate(items) for key, value in item.items()
+    }
+
+
+def format_sources(sources: list[tuple[Chunk, float]]) -> str:
+    """Numbered source blocks, as the model sees them: citations like [1] refer to these."""
+    return "\n".join(
         f'<source id="{i}" title="{escape(chunk.title)}">\n{chunk.text}\n</source>'
         for i, (chunk, _) in enumerate(sources, start=1)
     )
-    return f"<sources>\n{blocks}\n</sources>\n\nQuestion: {question}"
+
+
+def build_prompt(question: str, sources: list[tuple[Chunk, float]]) -> str:
+    return f"<sources>\n{format_sources(sources)}\n</sources>\n\nQuestion: {question}"

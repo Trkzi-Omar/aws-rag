@@ -24,6 +24,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ.get
+        chat_model = env("OLLAMA_CHAT_MODEL", "gemma4")
         return cls(
             provider=env("RAG_PROVIDER", "local"),
             corpus_dir=Path(env("RAG_CORPUS_DIR", "corpus")),
@@ -32,9 +33,9 @@ class Settings:
             min_score=float(env("RAG_MIN_SCORE", "0.45")),
             ollama_url=env("OLLAMA_URL", "http://localhost:11434"),
             ollama_embed_model=env("OLLAMA_EMBED_MODEL", "bge-m3"),
-            ollama_chat_model=env("OLLAMA_CHAT_MODEL", "gemma4"),
+            ollama_chat_model=chat_model,
             ollama_think=env("OLLAMA_THINK", "true").lower() == "true",
-            judge_model=env("RAG_JUDGE_MODEL", env("OLLAMA_CHAT_MODEL", "gemma4")),
+            judge_model=env("RAG_JUDGE_MODEL", chat_model),
             aws_region=env("AWS_REGION", "eu-west-1"),
             bedrock_embed_model=env("BEDROCK_EMBED_MODEL", "amazon.titan-embed-text-v2:0"),
             bedrock_chat_model=env("BEDROCK_CHAT_MODEL", "anthropic.claude-opus-5-5"),

@@ -61,7 +61,7 @@ def test_judge_answers_skips_out_of_scope_and_refused_questions(pipeline):
         (
             "Combien coûte un virement ?",
             "Le virement SEPA est gratuit [1].",
-            "[1] Virements > SEPA\nLe virement SEPA.",
+            '<source id="1" title="Virements &gt; SEPA">\nLe virement SEPA.\n</source>',
         ),
     ]
 

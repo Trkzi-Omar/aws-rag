@@ -9,13 +9,16 @@ from rag.evaluation import Case, Verdict, judge_answers
 EXPORTER = InMemorySpanExporter()
 
 
+@pytest.fixture(scope="session")
+def provider():
+    # The global provider can be set only once per process.
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(EXPORTER))
+    trace.set_tracer_provider(provider)
+
+
 @pytest.fixture
-def spans():
-    # The global provider can be set once per process: do it on first use, then reset spans.
-    if not isinstance(trace.get_tracer_provider(), TracerProvider):
-        provider = TracerProvider()
-        provider.add_span_processor(SimpleSpanProcessor(EXPORTER))
-        trace.set_tracer_provider(provider)
+def spans(provider):
     EXPORTER.clear()
     yield lambda: {span.name: span for span in EXPORTER.get_finished_spans()}
 

@@ -12,17 +12,16 @@ from rag.evaluation import Annotate, Judge, Verdict
 PROJECT = "aws-rag"
 
 
-def tracing_enabled() -> bool:
-    return bool(os.environ.get("PHOENIX_COLLECTOR_ENDPOINT"))
-
-
-def start_tracing() -> None:
-    """Export the pipeline's spans to the Phoenix at PHOENIX_COLLECTOR_ENDPOINT."""
+def start_tracing() -> bool:
+    """Export the pipeline's spans to the Phoenix at PHOENIX_COLLECTOR_ENDPOINT, if set."""
+    if not os.environ.get("PHOENIX_COLLECTOR_ENDPOINT"):
+        return False
     from phoenix.otel import register
 
     # Over HTTP, Phoenix needs a single port. Unbatched, each span is sent when it ends, so it
     # exists before the judge annotates it.
     register(project_name=PROJECT, protocol="http/protobuf", batch=False, verbose=False)
+    return True
 
 
 def ollama_judge(settings: Settings) -> Judge:

@@ -26,6 +26,7 @@ def main() -> None:
     commands.add_parser("ingest", help="chunk and embed the corpus into the index")
     ask = commands.add_parser("ask", help="answer a question from the corpus")
     ask.add_argument("question")
+    ask.set_defaults(generation=True)
     run_eval = commands.add_parser("eval", help="measure retrieval quality on a labelled set")
     run_eval.add_argument("cases", nargs="?", type=Path, default=Path("eval/questions.jsonl"))
     run_eval.add_argument(
@@ -37,8 +38,7 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = Settings.from_env()
-    if observability.tracing_enabled():
-        observability.start_tracing()
+    traced = observability.start_tracing()
     embedder = build_embedder(settings)
 
     if args.command == "ingest":
@@ -53,8 +53,7 @@ def main() -> None:
         return
 
     # The retrieval eval runs without the chat model, so it needs no LLM at all.
-    generation = args.command == "ask" or getattr(args, "generation", False)
-    chat = build_chat(settings) if generation else None
+    chat = build_chat(settings) if args.generation else None
     pipeline = RagPipeline(
         VectorIndex.load(settings.index_dir, embedder),
         embedder,
@@ -68,7 +67,7 @@ def main() -> None:
         cases = load_cases(args.cases)
         _eval(pipeline, cases)
         if args.generation:
-            _eval_generation(pipeline, cases, settings)
+            _eval_generation(pipeline, cases, settings, traced)
 
 
 def _ask(pipeline: RagPipeline, question: str) -> None:
@@ -106,19 +105,23 @@ def _eval(pipeline: RagPipeline, cases: list[Case]) -> None:
     )
 
 
-def _eval_generation(pipeline: RagPipeline, cases: list[Case], settings: Settings) -> None:
-    annotate = observability.phoenix_annotator() if observability.tracing_enabled() else None
+def _eval_generation(
+    pipeline: RagPipeline, cases: list[Case], settings: Settings, traced: bool
+) -> None:
+    annotate = observability.phoenix_annotator() if traced else None
     judgements = judge_answers(pipeline, cases, observability.ollama_judge(settings), annotate)
 
     # Explanations are long: shown for failures only, all of them are in Phoenix.
     table = Table("", "Question", "Verdict", "Why it failed")
     for j in judgements:
-        if j.verdict is None:
-            table.add_row("[yellow]-[/]", j.case.question, "refused", "")
-        elif j.verdict.score == 1:
-            table.add_row("[green]✓[/]", j.case.question, j.verdict.label, "")
+        v = j.verdict
+        if v is None:
+            mark, label, why = "[yellow]-[/]", "refused", ""
+        elif v.score < 1:
+            mark, label, why = "[red]✗[/]", v.label, v.explanation
         else:
-            table.add_row("[red]✗[/]", j.case.question, j.verdict.label, j.verdict.explanation)
+            mark, label, why = "[green]✓[/]", v.label, ""
+        table.add_row(mark, j.case.question, label, why)
     console.print(table)
 
     judged = sum(j.verdict is not None for j in judgements)

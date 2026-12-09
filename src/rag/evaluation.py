@@ -13,8 +13,7 @@ from openinference.semconv.trace import OpenInferenceSpanKindValues as Kind
 from openinference.semconv.trace import SpanAttributes as Attr
 from opentelemetry import trace
 
-from rag.chunking import Chunk
-from rag.pipeline import Answer, RagPipeline, tracer
+from rag.pipeline import Answer, RagPipeline, format_sources, trace_step
 
 
 @dataclass(frozen=True)
@@ -100,10 +99,7 @@ def judge_answers(
         if case.expected is None:
             continue  # out of scope: refusals are already scored by the retrieval eval
         # One trace per question: the answer, then the judge's call, under one root span.
-        with tracer.start_as_current_span("eval case") as span:
-            span.set_attributes(
-                {Attr.OPENINFERENCE_SPAN_KIND: Kind.CHAIN.value, Attr.INPUT_VALUE: case.question}
-            )
+        with trace_step("eval case", Kind.CHAIN, case.question) as span:
             answer = pipeline.ask(case.question)
             span.set_attribute(Attr.OUTPUT_VALUE, answer.text)
             verdict = (
@@ -116,13 +112,6 @@ def judge_answers(
             annotate(trace.format_span_id(span.get_span_context().span_id), verdict)
         judgements.append(Judgement(case, answer, verdict))
     return judgements
-
-
-def format_sources(sources: list[tuple[Chunk, float]]) -> str:
-    """Number the sources as the prompt does, so the judge can follow citations like [1]."""
-    return "\n\n".join(
-        f"[{i}] {chunk.title}\n{chunk.text}" for i, (chunk, _) in enumerate(sources, start=1)
-    )
 
 
 def faithfulness_rate(judgements: list[Judgement]) -> float:
