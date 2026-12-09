@@ -1,4 +1,4 @@
-"""Command line: `rag ingest`, `rag ask "..."`, `rag eval [--generation]`."""
+"""Command line: `rag ingest | ask | eval`, and with Phoenix `rag dataset | prompt | experiment`."""
 
 import argparse
 import time
@@ -12,12 +12,13 @@ from rich.table import Table
 from rag import observability
 from rag.chunking import load_corpus
 from rag.config import Settings
-from rag.evaluation import Case, evaluate, faithfulness_rate, judge_answers, load_cases, summarize
+from rag.evaluation import Case, evaluate, load_cases, summarize
 from rag.index import VectorIndex
-from rag.pipeline import RagPipeline
+from rag.pipeline import SYSTEM_PROMPT, RagPipeline
 from rag.providers import build_chat, build_embedder
 
 console = Console()
+GOLDEN = Path("eval/questions.jsonl")
 
 
 def main() -> None:
@@ -26,48 +27,62 @@ def main() -> None:
     commands.add_parser("ingest", help="chunk and embed the corpus into the index")
     ask = commands.add_parser("ask", help="answer a question from the corpus")
     ask.add_argument("question")
-    ask.set_defaults(generation=True)
-    run_eval = commands.add_parser("eval", help="measure retrieval quality on a labelled set")
-    run_eval.add_argument("cases", nargs="?", type=Path, default=Path("eval/questions.jsonl"))
-    run_eval.add_argument(
-        "--generation",
-        action="store_true",
-        help="also answer each question and have an LLM judge check faithfulness (needs Ollama "
-        "and the `phoenix` extra)",
+    run_eval = commands.add_parser("eval", help="retrieval quality on the golden set, no LLM")
+    run_eval.add_argument("cases", nargs="?", type=Path, default=GOLDEN)
+    dataset = commands.add_parser("dataset", help="push new golden questions to Phoenix")
+    dataset.add_argument("cases", nargs="?", type=Path, default=GOLDEN)
+    commands.add_parser("prompt", help="version the system prompt in Phoenix")
+    experiment = commands.add_parser(
+        "experiment", help="answer the golden set in Phoenix, scored by code and LLM evaluators"
+    )
+    experiment.add_argument("cases", nargs="?", type=Path, default=GOLDEN)
+    experiment.add_argument(
+        "--prompt", metavar="VERSION_ID", help="run an older prompt version (default: the code's)"
     )
     args = parser.parse_args()
-
     settings = Settings.from_env()
-    traced = observability.start_tracing()
+
+    match args.command:
+        case "dataset":
+            _push_dataset(load_cases(args.cases))
+        case "prompt":
+            version = observability.push_prompt(
+                observability.client(), SYSTEM_PROMPT, settings.ollama_chat_model
+            )
+            console.print(f"Prompt [bold]{observability.PROMPT}[/] at version {version.id}")
+        case "ingest":
+            _ingest(settings)
+        case "ask":
+            observability.start_tracing()
+            _ask(_pipeline(settings, with_chat=True), args.question)
+        case "eval":
+            _eval(_pipeline(settings, with_chat=False), load_cases(args.cases))
+        case "experiment":
+            _experiment(settings, load_cases(args.cases), args.prompt)
+
+
+def _pipeline(settings: Settings, with_chat: bool, system_prompt: str = SYSTEM_PROMPT):
     embedder = build_embedder(settings)
-
-    if args.command == "ingest":
-        started = time.perf_counter()
-        chunks = load_corpus(settings.corpus_dir)
-        VectorIndex.build(chunks, embedder).save(settings.index_dir)
-        sources = len({c.source for c in chunks})
-        console.print(
-            f"[green]Indexed[/] {len(chunks)} chunks from {sources} documents "
-            f"with {embedder.name} in {time.perf_counter() - started:.1f}s"
-        )
-        return
-
-    # The retrieval eval runs without the chat model, so it needs no LLM at all.
-    chat = build_chat(settings) if args.generation else None
-    pipeline = RagPipeline(
+    return RagPipeline(
         VectorIndex.load(settings.index_dir, embedder),
         embedder,
-        chat,
+        build_chat(settings) if with_chat else None,
         settings.top_k,
         settings.min_score,
+        system_prompt=system_prompt,
     )
-    if args.command == "ask":
-        _ask(pipeline, args.question)
-    else:
-        cases = load_cases(args.cases)
-        _eval(pipeline, cases)
-        if args.generation:
-            _eval_generation(pipeline, cases, settings, traced)
+
+
+def _ingest(settings: Settings) -> None:
+    started = time.perf_counter()
+    embedder = build_embedder(settings)
+    chunks = load_corpus(settings.corpus_dir)
+    VectorIndex.build(chunks, embedder).save(settings.index_dir)
+    sources = len({c.source for c in chunks})
+    console.print(
+        f"[green]Indexed[/] {len(chunks)} chunks from {sources} documents "
+        f"with {embedder.name} in {time.perf_counter() - started:.1f}s"
+    )
 
 
 def _ask(pipeline: RagPipeline, question: str) -> None:
@@ -91,9 +106,10 @@ def _eval(pipeline: RagPipeline, cases: list[Case]) -> None:
     results = evaluate(pipeline, cases)
     table = Table("", "Question", "Expected", "Rank")
     for r in results:
-        mark = "[green]✓[/]" if r.passed else "[red]✗[/]"
+        mark = {True: "[green]✓[/]", False: "[red]✗[/]", None: "[dim]-[/]"}[r.passed]
         rank = "refused" if r.refused else str(r.rank or "-")
-        table.add_row(mark, r.case.question, r.case.expected or "(out of scope)", rank)
+        expected = r.case.expected or ("(off topic)" if r.case.off_topic else "(not in docs)")
+        table.add_row(mark, r.case.question, expected, rank)
     console.print(table)
 
     metrics = summarize(results)
@@ -105,32 +121,49 @@ def _eval(pipeline: RagPipeline, cases: list[Case]) -> None:
     )
 
 
-def _eval_generation(
-    pipeline: RagPipeline, cases: list[Case], settings: Settings, traced: bool
-) -> None:
-    annotate = observability.phoenix_annotator() if traced else None
-    judgements = judge_answers(pipeline, cases, observability.ollama_judge(settings), annotate)
-
-    # Explanations are long: shown for failures only, all of them are in Phoenix.
-    table = Table("", "Question", "Verdict", "Why it failed")
-    for j in judgements:
-        v = j.verdict
-        if v is None:
-            mark, label, why = "[yellow]-[/]", "refused", ""
-        elif v.score < 1:
-            mark, label, why = "[red]✗[/]", v.label, v.explanation
-        else:
-            mark, label, why = "[green]✓[/]", v.label, ""
-        table.add_row(mark, j.case.question, label, why)
-    console.print(table)
-
-    judged = sum(j.verdict is not None for j in judgements)
+def _push_dataset(cases: list[Case]):
+    dataset = observability.push_dataset(observability.client(), cases)
     console.print(
-        f"faithful [bold]{faithfulness_rate(judgements):.0%}[/] of {judged} answers  "
-        f"(answers by {pipeline.chat.name}, judge ollama/{settings.judge_model})"
+        f"Dataset [bold]{observability.DATASET}[/]: {dataset.example_count} questions, "
+        f"version {dataset.version_id}"
     )
-    if annotate:
-        console.print(f"[dim]Traces and scores in Phoenix, project {observability.PROJECT}[/]")
+    return dataset
+
+
+def _experiment(settings: Settings, cases: list[Case], prompt_version: str | None) -> None:
+    phoenix = observability.client()
+    dataset = _push_dataset(cases)
+    prompt = (
+        observability.get_prompt(phoenix, prompt_version)
+        if prompt_version
+        else observability.push_prompt(phoenix, SYSTEM_PROMPT, settings.ollama_chat_model)
+    )
+    console.print(f"Prompt [bold]{observability.PROMPT}[/] version {prompt.id}")
+    pipeline = _pipeline(settings, with_chat=True, system_prompt=observability.prompt_text(prompt))
+    ran = observability.run_experiment(phoenix, pipeline, dataset, prompt, settings)
+    _print_experiment(ran, dataset)
+
+
+def _print_experiment(ran: dict, dataset) -> None:
+    """Mean score per evaluator, then every failure with the judge's or the check's reason."""
+    questions = {e["id"]: e["input"]["question"] for e in dataset.examples}
+    question_of_run = {r["id"]: questions[r["dataset_example_id"]] for r in ran["task_runs"]}
+    scores: dict[str, list[float]] = {}
+    failures = Table("Evaluator", "Question", "Label", "Why")
+    for run in ran["evaluation_runs"]:
+        result, question = run.result or {}, question_of_run[run.experiment_run_id]
+        if run.error:
+            failures.add_row(run.name, question, "error", run.error)
+        elif result.get("score") is not None:
+            scores.setdefault(run.name, []).append(result["score"])
+            if result["score"] < 1:
+                why = result.get("explanation") or ""
+                failures.add_row(run.name, question, result.get("label") or "", why)
+    console.print(
+        "  ".join(f"{name} [bold]{sum(v) / len(v):.0%}[/] ({len(v)})" for name, v in scores.items())
+    )
+    if failures.row_count:
+        console.print(failures)
 
 
 if __name__ == "__main__":

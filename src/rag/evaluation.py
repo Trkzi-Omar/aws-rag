@@ -1,25 +1,31 @@
-"""Evaluation against a labelled question set.
+"""Retrieval evaluation against the golden question set, without calling the chat model.
 
-Retrieval is scored without the chat model, in seconds. Generation is scored by an LLM judge
-that checks each answer against the sources it was given.
+Fast and free, so it runs in CI. Generation is scored by Phoenix experiments (`rag experiment`).
 """
 
 import json
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from openinference.semconv.trace import OpenInferenceSpanKindValues as Kind
-from openinference.semconv.trace import SpanAttributes as Attr
-from opentelemetry import trace
-
-from rag.pipeline import Answer, RagPipeline, format_sources, trace_step
+from rag.pipeline import RagPipeline
 
 
 @dataclass(frozen=True)
 class Case:
     question: str
     expected: str | None  # chunk id, or None when the question is out of scope
+    reference: str | None = None  # golden answer, for the reference-based judge
+    category: str = "factual"
+    added_in: str = "v1"  # golden dataset version that introduced the case
+
+    @property
+    def off_topic(self) -> bool:
+        """No source and no reference: the relevance gate must refuse it before the LLM.
+
+        A case with no source but a reference is on-topic yet absent from the docs: the gate may
+        let it through, and the LLM must then say it does not know. Retrieval does not score it.
+        """
+        return self.expected is None and self.reference is None
 
 
 @dataclass(frozen=True)
@@ -38,9 +44,11 @@ class Result:
         return not self.retrieved
 
     @property
-    def passed(self) -> bool:
-        if self.case.expected is None:
+    def passed(self) -> bool | None:
+        if self.case.off_topic:
             return self.refused
+        if self.case.expected is None:
+            return None  # not in the docs: up to the LLM, scored by `rag experiment`
         return self.rank is not None
 
 
@@ -57,7 +65,7 @@ def evaluate(pipeline: RagPipeline, cases: list[Case]) -> list[Result]:
 
 def summarize(results: list[Result]) -> dict[str, float]:
     in_scope = [r for r in results if r.case.expected is not None]
-    out_of_scope = [r for r in results if r.case.expected is None]
+    out_of_scope = [r for r in results if r.case.off_topic]
     return {
         "hit_rate": _mean(r.passed for r in in_scope),
         "mrr": _mean(1 / r.rank if r.rank else 0.0 for r in in_scope),
@@ -68,51 +76,3 @@ def summarize(results: list[Result]) -> dict[str, float]:
 def _mean(values) -> float:
     values = list(values)
     return sum(values) / len(values) if values else 0.0
-
-
-@dataclass(frozen=True)
-class Verdict:
-    label: str
-    score: float  # 1.0 when the answer is supported by its sources
-    explanation: str
-
-
-# (question, answer, sources as text) -> verdict
-Judge = Callable[[str, str, str], Verdict]
-# (span id of the answered question, verdict) -> None
-Annotate = Callable[[str, Verdict], None]
-
-
-@dataclass(frozen=True)
-class Judgement:
-    case: Case
-    answer: Answer
-    verdict: Verdict | None  # None when the pipeline refused: there is no answer to judge
-
-
-def judge_answers(
-    pipeline: RagPipeline, cases: list[Case], judge: Judge, annotate: Annotate | None = None
-) -> list[Judgement]:
-    """Answer each in-scope question and have `judge` check the answer against its sources."""
-    judgements = []
-    for case in cases:
-        if case.expected is None:
-            continue  # out of scope: refusals are already scored by the retrieval eval
-        # One trace per question: the answer, then the judge's call, under one root span.
-        with trace_step("eval case", Kind.CHAIN, case.question) as span:
-            answer = pipeline.ask(case.question)
-            span.set_attribute(Attr.OUTPUT_VALUE, answer.text)
-            verdict = (
-                judge(case.question, answer.text, format_sources(answer.sources))
-                if answer.grounded
-                else None
-            )
-        # Annotate once the span has ended and been exported.
-        if verdict and annotate:
-            annotate(trace.format_span_id(span.get_span_context().span_id), verdict)
-        judgements.append(Judgement(case, answer, verdict))
-    return judgements
-
-
-def faithfulness_rate(judgements: list[Judgement]) -> float:
-    return _mean(j.verdict.score for j in judgements if j.verdict)

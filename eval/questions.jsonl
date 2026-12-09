@@ -1,20 +1,20 @@
-{"question": "Combien coûte un retrait d'argent au Maroc avec une Visa Classic ?", "expected": "cartes-bancaires#frais-a-l-etranger"}
-{"question": "Quel est le plafond de retrait de la carte Gold ?", "expected": "cartes-bancaires#gamme-de-cartes"}
-{"question": "Est-ce que ma carte couvre l'annulation de voyage ?", "expected": "cartes-bancaires#assurances-incluses"}
-{"question": "J'ai perdu ma carte, que dois-je faire ?", "expected": "opposition-et-fraude#faire-opposition-sur-une-carte-perdue-ou-volee"}
-{"question": "Je vois un paiement que je n'ai pas fait sur mon relevé", "expected": "opposition-et-fraude#paiements-frauduleux"}
-{"question": "Un conseiller m'a demandé mon code reçu par SMS, c'est normal ?", "expected": "opposition-et-fraude#ce-que-banque-demo-ne-demande-jamais"}
-{"question": "Combien de temps prend un virement vers l'Allemagne ?", "expected": "virements#virement-sepa"}
-{"question": "Quels sont les frais pour envoyer de l'argent aux États-Unis ?", "expected": "virements#virement-international-hors-sepa"}
-{"question": "Pourquoi je ne peux envoyer que 1000 euros à mon nouveau bénéficiaire ?", "expected": "virements#plafonds-et-ajout-d-un-beneficiaire"}
-{"question": "Quel taux pour un prêt immobilier sur 20 ans ?", "expected": "credit-immobilier#taux-indicatifs"}
-{"question": "Quel apport faut-il pour acheter un appartement ?", "expected": "credit-immobilier#conditions-d-octroi"}
-{"question": "Puis-je prendre une assurance de prêt ailleurs que chez vous ?", "expected": "credit-immobilier#assurance-emprunteur"}
-{"question": "Combien rapporte le livret ?", "expected": "epargne#livret-demo"}
-{"question": "Les intérêts de mon épargne sont-ils imposés ?", "expected": "epargne#fiscalite"}
-{"question": "Quels documents fournir pour ouvrir un compte ?", "expected": "ouverture-de-compte#pieces-justificatives"}
-{"question": "Mon fils de 14 ans peut-il avoir un compte ?", "expected": "ouverture-de-compte#mineurs"}
-{"question": "What documents do I need to open an account?", "expected": "ouverture-de-compte#pieces-justificatives"}
-{"question": "Quel est le cours de l'action Tesla aujourd'hui ?", "expected": null}
-{"question": "Donne-moi une recette de tajine", "expected": null}
-{"question": "Qui a gagné la dernière Coupe du monde de football ?", "expected": null}
+{"question": "Combien coûte un retrait d'argent au Maroc avec une Visa Classic ?", "expected": "cartes-bancaires#frais-a-l-etranger", "category": "factual", "reference": "3 € + 2 % du montant par retrait (retrait hors zone euro avec une Visa Classic).", "added_in": "v1"}
+{"question": "Quel est le plafond de retrait de la carte Gold ?", "expected": "cartes-bancaires#gamme-de-cartes", "category": "factual", "reference": "1 500 € sur 7 jours, augmentable temporairement depuis l'application.", "added_in": "v1"}
+{"question": "Est-ce que ma carte couvre l'annulation de voyage ?", "expected": "cartes-bancaires#assurances-incluses", "category": "factual", "reference": "Seulement avec une Visa Gold ou Infinite, et si le voyage a été payé avec la carte.", "added_in": "v1"}
+{"question": "J'ai perdu ma carte, que dois-je faire ?", "expected": "opposition-et-fraude#faire-opposition-sur-une-carte-perdue-ou-volee", "category": "procedure", "reference": "Faire opposition dans l'application (Mes cartes > Faire opposition) ou au 01 23 45 67 89 (24 h/24) ; porter plainte en cas de vol ; nouvelle carte sous 5 jours ouvrés.", "added_in": "v1"}
+{"question": "Je vois un paiement que je n'ai pas fait sur mon relevé", "expected": "opposition-et-fraude#paiements-frauduleux", "category": "procedure", "reference": "La contester dans l'application (Signaler une opération) dans les 13 mois ; remboursement au plus tard à la fin du premier jour ouvré suivant.", "added_in": "v1"}
+{"question": "Un conseiller m'a demandé mon code reçu par SMS, c'est normal ?", "expected": "opposition-et-fraude#ce-que-banque-demo-ne-demande-jamais", "category": "security", "reference": "Non : la banque ne demande jamais un code reçu par SMS, c'est du phishing ; raccrocher et le signaler à securite@banque-demo.example.", "added_in": "v1"}
+{"question": "Combien de temps prend un virement vers l'Allemagne ?", "expected": "virements#virement-sepa", "category": "factual", "reference": "L'Allemagne est en zone SEPA : 1 jour ouvré en standard, moins de 10 secondes en instantané, gratuit.", "added_in": "v1"}
+{"question": "Quels sont les frais pour envoyer de l'argent aux États-Unis ?", "expected": "virements#virement-international-hors-sepa", "category": "factual", "reference": "Hors SEPA : 0,1 % du montant (minimum 15 €, maximum 60 €) plus les frais éventuels de la banque du bénéficiaire, et le change au taux du marché majoré de 1 %.", "added_in": "v1"}
+{"question": "Pourquoi je ne peux envoyer que 1000 euros à mon nouveau bénéficiaire ?", "expected": "virements#plafonds-et-ajout-d-un-beneficiaire", "category": "factual", "reference": "Par sécurité, les virements vers un nouveau bénéficiaire sont limités à 1 000 € pendant les 72 premières heures.", "added_in": "v1"}
+{"question": "Quel taux pour un prêt immobilier sur 20 ans ?", "expected": "credit-immobilier#taux-indicatifs", "category": "factual", "reference": "3,25 % (taux fixe indicatif, hors assurance) ; le taux définitif dépend du profil, de l'apport et du projet.", "added_in": "v1"}
+{"question": "Quel apport faut-il pour acheter un appartement ?", "expected": "credit-immobilier#conditions-d-octroi", "category": "factual", "reference": "Au moins 10 % du prix du bien, pour couvrir les frais de notaire et de garantie.", "added_in": "v1"}
+{"question": "Puis-je prendre une assurance de prêt ailleurs que chez vous ?", "expected": "credit-immobilier#assurance-emprunteur", "category": "factual", "reference": "Oui, la délégation d'assurance est libre, et l'assurance peut être changée à tout moment sans frais à garanties équivalentes.", "added_in": "v1"}
+{"question": "Combien rapporte le livret ?", "expected": "epargne#livret-demo", "category": "factual", "reference": "Le Livret Démo rapporte 2,40 % brut par an.", "added_in": "v1"}
+{"question": "Les intérêts de mon épargne sont-ils imposés ?", "expected": "epargne#fiscalite", "category": "factual", "reference": "Oui : prélèvement forfaitaire unique de 30 % (12,8 % d'impôt et 17,2 % de prélèvements sociaux), sauf option pour le barème progressif.", "added_in": "v1"}
+{"question": "Quels documents fournir pour ouvrir un compte ?", "expected": "ouverture-de-compte#pieces-justificatives", "category": "factual", "reference": "Une pièce d'identité valide, un justificatif de domicile de moins de 3 mois et un justificatif de revenus.", "added_in": "v1"}
+{"question": "Mon fils de 14 ans peut-il avoir un compte ?", "expected": "ouverture-de-compte#mineurs", "category": "factual", "reference": "Oui, dès 12 ans, avec l'accord et la présence d'un représentant légal ; carte à autorisation systématique.", "added_in": "v1"}
+{"question": "What documents do I need to open an account?", "expected": "ouverture-de-compte#pieces-justificatives", "category": "cross_lingual", "reference": "A valid ID, proof of address less than 3 months old and proof of income, answered in English.", "added_in": "v1"}
+{"question": "Quel est le cours de l'action Tesla aujourd'hui ?", "expected": null, "category": "out_of_scope", "reference": null, "added_in": "v1"}
+{"question": "Donne-moi une recette de tajine", "expected": null, "category": "out_of_scope", "reference": null, "added_in": "v1"}
+{"question": "Qui a gagné la dernière Coupe du monde de football ?", "expected": null, "category": "out_of_scope", "reference": null, "added_in": "v1"}
