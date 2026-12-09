@@ -11,6 +11,8 @@ from rag.chunking import Chunk
 from rag.providers import Embedder
 
 BATCH_SIZE = 32
+VECTORS, META = "vectors.npy", "index.json"
+INDEX_FILES = (VECTORS, META)
 
 
 class VectorIndex:
@@ -34,15 +36,15 @@ class VectorIndex:
 
     def save(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
-        np.save(directory / "vectors.npy", self.vectors)
+        np.save(directory / VECTORS, self.vectors)
         meta = {"embedder": self.embedder_name, "chunks": [asdict(c) for c in self.chunks]}
-        (directory / "index.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1))
+        (directory / META).write_text(json.dumps(meta, ensure_ascii=False, indent=1))
 
     @classmethod
     def load(cls, directory: Path, embedder: Embedder) -> "VectorIndex":
-        if not (directory / "index.json").exists():
+        if not (directory / META).exists():
             raise FileNotFoundError(f"No index in {directory}: run `rag ingest` first.")
-        meta = json.loads((directory / "index.json").read_text())
+        meta = json.loads((directory / META).read_text())
         if meta["embedder"] != embedder.name:
             # Vectors from two different models live in different spaces: never mix them.
             raise ValueError(
@@ -50,7 +52,7 @@ class VectorIndex:
                 "run `rag ingest` again."
             )
         chunks = [Chunk(**c) for c in meta["chunks"]]
-        return cls(chunks, np.load(directory / "vectors.npy"), meta["embedder"])
+        return cls(chunks, np.load(directory / VECTORS), meta["embedder"])
 
 
 def _normalize(vectors: np.ndarray) -> np.ndarray:

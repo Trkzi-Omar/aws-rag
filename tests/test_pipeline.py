@@ -1,28 +1,4 @@
-import pytest
-
-from rag.index import VectorIndex
-from rag.pipeline import NO_ANSWER, RagPipeline, build_prompt
-
-
-class RecordingChat:
-    name = "test/chat"
-
-    def __init__(self):
-        self.prompts: list[str] = []
-
-    def generate(self, system: str, prompt: str) -> str:
-        self.prompts.append(prompt)
-        return "Le virement SEPA est gratuit [1]."
-
-
-@pytest.fixture
-def chat() -> RecordingChat:
-    return RecordingChat()
-
-
-@pytest.fixture
-def pipeline(chunks, embedder, chat) -> RagPipeline:
-    return RagPipeline(VectorIndex.build(chunks, embedder), embedder, chat, top_k=4, min_score=0.5)
+from rag.pipeline import NO_ANSWER, build_prompt
 
 
 def test_answer_is_generated_from_retrieved_sources(pipeline, chat):
