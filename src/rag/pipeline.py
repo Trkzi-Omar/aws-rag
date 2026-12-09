@@ -3,6 +3,12 @@
 from dataclasses import dataclass, field
 from html import escape
 
+from openinference.semconv.trace import DocumentAttributes as Doc
+from openinference.semconv.trace import MessageAttributes as Msg
+from openinference.semconv.trace import OpenInferenceSpanKindValues as Kind
+from openinference.semconv.trace import SpanAttributes as Attr
+from opentelemetry import trace
+
 from rag.chunking import Chunk
 from rag.index import VectorIndex
 from rag.providers import ChatModel, Embedder
@@ -26,6 +32,10 @@ NO_ANSWER = (
     "Je n'ai pas trouvé cette information dans notre documentation. "
     "Un conseiller pourra vous répondre."
 )
+
+# Spans follow the OpenInference conventions, so Phoenix shows retrieved chunks and prompts.
+# Without a registered tracer provider (Lambda, tests) every span is a no-op.
+tracer = trace.get_tracer(__name__)
 
 
 @dataclass
@@ -58,18 +68,62 @@ class RagPipeline:
         self.no_answer = no_answer
 
     def retrieve(self, question: str) -> list[tuple[Chunk, float]]:
-        hits = self.index.search(self.embedder.embed([question])[0], self.top_k)
-        return [(chunk, score) for chunk, score in hits if score >= self.min_score]
+        with tracer.start_as_current_span("retrieve") as span:
+            span.set_attributes(
+                {
+                    Attr.OPENINFERENCE_SPAN_KIND: Kind.RETRIEVER.value,
+                    Attr.INPUT_VALUE: question,
+                    Attr.METADATA: f'{{"min_score": {self.min_score}}}',
+                }
+            )
+            hits = self.index.search(self.embedder.embed([question])[0], self.top_k)
+            # Every hit is traced, kept or not, to show how close the rejected ones came.
+            for i, (chunk, score) in enumerate(hits):
+                prefix = f"{Attr.RETRIEVAL_DOCUMENTS}.{i}."
+                span.set_attributes(
+                    {
+                        prefix + Doc.DOCUMENT_ID: chunk.id,
+                        prefix + Doc.DOCUMENT_CONTENT: chunk.text,
+                        prefix + Doc.DOCUMENT_SCORE: score,
+                    }
+                )
+            return [(chunk, score) for chunk, score in hits if score >= self.min_score]
 
     def ask(self, question: str) -> Answer:
+        with tracer.start_as_current_span("ask") as span:
+            span.set_attributes(
+                {Attr.OPENINFERENCE_SPAN_KIND: Kind.CHAIN.value, Attr.INPUT_VALUE: question}
+            )
+            answer = self._answer(question)
+            span.set_attribute(Attr.OUTPUT_VALUE, answer.text)
+            return answer
+
+    def _answer(self, question: str) -> Answer:
         sources = self.retrieve(question)
         if not sources:
             # Nothing relevant enough: refuse without calling the model, so it cannot improvise.
             return Answer(self.no_answer)
         if self.chat is None:
             raise RuntimeError("This pipeline was built without a chat model.")
-        prompt = build_prompt(question, sources)
-        return Answer(self.chat.generate(self.system_prompt, prompt), sources)
+        return Answer(self._generate(build_prompt(question, sources)), sources)
+
+    def _generate(self, prompt: str) -> str:
+        with tracer.start_as_current_span("generate") as span:
+            messages = [("system", self.system_prompt), ("user", prompt)]
+            span.set_attributes(
+                {Attr.OPENINFERENCE_SPAN_KIND: Kind.LLM.value, Attr.LLM_MODEL_NAME: self.chat.name}
+            )
+            for i, (role, content) in enumerate(messages):
+                prefix = f"{Attr.LLM_INPUT_MESSAGES}.{i}."
+                span.set_attributes(
+                    {prefix + Msg.MESSAGE_ROLE: role, prefix + Msg.MESSAGE_CONTENT: content}
+                )
+            text = self.chat.generate(self.system_prompt, prompt)
+            prefix = f"{Attr.LLM_OUTPUT_MESSAGES}.0."
+            span.set_attributes(
+                {prefix + Msg.MESSAGE_ROLE: "assistant", prefix + Msg.MESSAGE_CONTENT: text}
+            )
+            return text
 
 
 def build_prompt(question: str, sources: list[tuple[Chunk, float]]) -> str:

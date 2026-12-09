@@ -15,7 +15,8 @@ Design choices that matter in production:
 - **Heading-aware chunking.** One chunk per `##` section, prefixed with its heading path (`Cartes bancaires > Frais à l'étranger`), so a short section still carries its context into the embedding.
 - **Relevance gate before the LLM.** If no chunk reaches `RAG_MIN_SCORE`, the assistant refuses without calling the model: it cannot hallucinate an answer it was never asked to write, and the call costs nothing.
 - **Grounded, cited answers.** Sources are numbered in the prompt and every fact must cite one. Sources are treated as data, never as instructions (prompt-injection guard).
-- **Retrieval is measured, not assumed.** `rag eval` scores retrieval on a labelled question set (hit rate, MRR, out-of-scope refusals) without calling the LLM, so the threshold and chunking can be tuned in seconds.
+- **Retrieval is measured, not assumed.** `rag eval` scores retrieval on a labelled question set (hit rate, MRR, out-of-scope refusals) without calling the LLM, so the threshold and chunking can be tuned in seconds. `rag eval --generation` then has an LLM judge check that each answer is faithful to its sources.
+- **Traced with OpenTelemetry.** Each question is a trace (retrieved chunks and scores, prompt, answer) in the OpenInference format, viewable in [Phoenix](https://github.com/Arize-ai/phoenix). Without a collector configured, tracing is a no-op.
 - **No silent index corruption.** The index records which embedding model built it and refuses to load with another one.
 - **Swappable providers.** `Embedder` and `ChatModel` are two small protocols: Ollama for local work, Bedrock for production.
 
@@ -57,6 +58,20 @@ The corpus is French, yet an English question gets an English answer, and the mo
 
 ![Cross-lingual answer](docs/screenshots/ask-english.png)
 
+### Tracing and generation eval with Phoenix
+
+The retrieval eval runs in CI at no cost, but it cannot catch an answer that misreads its sources. For that, `--generation` answers every in-scope question and runs Phoenix's faithfulness evaluator (LLM-as-judge) on a local Ollama model, through its OpenAI-compatible API, so nothing leaves the laptop:
+
+```bash
+# Auth off: a local, single-user Phoenix
+docker run -d -p 6006:6006 -e PHOENIX_ENABLE_AUTH=false arizephoenix/phoenix:latest
+uv sync --extra phoenix
+export PHOENIX_COLLECTOR_ENDPOINT=http://localhost:6006
+uv run rag eval --generation
+```
+
+Open http://localhost:6006, project `aws-rag`: each question is a trace (`eval case` > `ask` > `retrieve`, `generate`) with every retrieved chunk and its score, including those below `RAG_MIN_SCORE`, the full prompt, and the judge's verdict and explanation as a `faithfulness` annotation. `rag ask` is traced the same way. The judge defaults to the chat model; `RAG_JUDGE_MODEL` picks another one, ideally stronger than the model it judges.
+
 Latency: about 1 s for retrieval and 10 to 18 s for generation with `gemma4` and reasoning on, on a laptop. `OLLAMA_THINK=false` answers in about 2 s, but small models then follow the rules less reliably (answer language especially). On Bedrock, Claude answers in a few seconds.
 
 ## Chat frontend
@@ -87,8 +102,9 @@ src/rag/
   providers.py   Ollama and Bedrock embedding and chat backends
   index.py       persisted cosine index, embedder consistency check
   pipeline.py    retrieve, relevance gate, prompt, generate
-  evaluation.py  hit rate, MRR, refusal rate
-  cli.py         rag ingest | ask | eval
+  evaluation.py  hit rate, MRR, refusal rate; faithfulness with an LLM judge
+  observability.py  Phoenix tracing and the Ollama judge (optional extra)
+  cli.py         rag ingest | ask | eval [--generation]
   aws_lambda.py  Lambda handler behind API Gateway
 infra/           Terraform: S3, Lambda, API Gateway, CloudWatch alarm (LocalStack or AWS)
 web/             Next.js chat frontend (prompt-kit components)
@@ -111,6 +127,7 @@ This repository keeps every step visible. In production, each one maps to a mana
 | Generation | Ollama or Bedrock | Claude on Bedrock, behind Bedrock Guardrails (PII masking, denied topics) |
 | Serving | CLI | API Gateway, Lambda, Cognito |
 | Quality | `rag eval` | Same eval set in CI, on every corpus or prompt change |
+| Observability | Phoenix (Docker) | Phoenix or any OTLP backend (X-Ray via ADOT), with online faithfulness evals on sampled traffic |
 
 ## Run the AWS serving layer locally
 
