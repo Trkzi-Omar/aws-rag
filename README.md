@@ -77,7 +77,7 @@ src/rag/
   evaluation.py  hit rate, MRR, refusal rate
   cli.py         rag ingest | ask | eval
   aws_lambda.py  Lambda handler behind API Gateway
-deploy/          S3 + Lambda + API Gateway deployment (LocalStack or AWS)
+infra/           Terraform: S3, Lambda, API Gateway, CloudWatch alarm (LocalStack or AWS)
 corpus/          fictional bank documentation (replace per client)
 eval/            labelled questions
 tests/           unit tests with deterministic test doubles, no network
@@ -100,14 +100,19 @@ This repository keeps every step visible. In production, each one maps to a mana
 
 ## Run the AWS serving layer locally
 
-`deploy/deploy.py` creates the S3 bucket for the index, the Lambda (least-privilege IAM role) and an API Gateway HTTP API. Pointed at [LocalStack](https://localstack.cloud), the whole stack runs on a laptop, with the Lambda calling Ollama on the host:
+`infra/` is the serving layer in Terraform: a versioned S3 bucket for the index, the Lambda with a least-privilege role, an API Gateway HTTP API, and CloudWatch monitoring. Every resource is tagged. Pointed at [LocalStack](https://localstack.cloud), the whole stack runs on a laptop, with the Lambda calling Ollama on the host:
 
 ```bash
 lstk start
-export AWS_ENDPOINT_URL=http://localhost.localstack.cloud:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=eu-west-1
-OLLAMA_URL=http://host.docker.internal:11434 uv run --extra bedrock python deploy/deploy.py
+./infra/build.sh
+lstk terraform -chdir=infra init
+lstk terraform -chdir=infra apply -var-file=localstack.tfvars
 ```
 
 ![API Gateway, Lambda and Ollama on LocalStack](docs/screenshots/localstack.png)
 
-The first call includes the Lambda cold start; the refusal never reaches the model. Without `AWS_ENDPOINT_URL` and with `RAG_PROVIDER=bedrock`, the same script deploys to a real account. LocalStack checks the wiring, not Bedrock itself: Titan and Claude only run on AWS, so `rag eval` has to be rerun there to recalibrate `RAG_MIN_SCORE`.
+The first call includes the Lambda cold start; the refusal never reaches the model. With `terraform` instead of `lstk terraform` and `lambda_env = { RAG_PROVIDER = "bedrock" }`, the same stack deploys to a real account.
+
+**Monitoring.** Each answer logs one JSON line (grounded, source count, latency; never the question, which may hold personal data). Metric filters turn it into `Questions` and `Refusals`, and an alarm notifies an SNS topic when more than half of the questions are refused over 15 minutes: the sign of missing documents or of a `min_score` that drifted after a re-ingest.
+
+**What LocalStack does not prove.** It checks the wiring, not the models: Titan and Claude only run on AWS, so `rag eval` has to be rerun there to recalibrate `RAG_MIN_SCORE`. LocalStack also stores the alarm without evaluating it.
