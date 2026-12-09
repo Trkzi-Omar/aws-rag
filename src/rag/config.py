@@ -15,6 +15,7 @@ class Settings:
     ollama_url: str
     ollama_embed_model: str
     ollama_chat_model: str
+    ollama_think: bool
     aws_region: str
     bedrock_embed_model: str
     bedrock_chat_model: str
@@ -31,6 +32,7 @@ class Settings:
             ollama_url=env("OLLAMA_URL", "http://localhost:11434"),
             ollama_embed_model=env("OLLAMA_EMBED_MODEL", "bge-m3"),
             ollama_chat_model=env("OLLAMA_CHAT_MODEL", "gemma4"),
+            ollama_think=env("OLLAMA_THINK", "true").lower() == "true",
             aws_region=env("AWS_REGION", "eu-west-1"),
             bedrock_embed_model=env("BEDROCK_EMBED_MODEL", "amazon.titan-embed-text-v2:0"),
             bedrock_chat_model=env("BEDROCK_CHAT_MODEL", "anthropic.claude-opus-5-5"),

@@ -1,6 +1,7 @@
 """Embedding and chat backends: Ollama for local work, Amazon Bedrock for production."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 import httpx
@@ -34,9 +35,10 @@ class OllamaEmbedder:
 
 
 class OllamaChat:
-    def __init__(self, url: str, model: str):
+    def __init__(self, url: str, model: str, think: bool):
         self.name = f"ollama/{model}"
         self._model = model
+        self._think = think
         self._http = httpx.Client(base_url=url, timeout=300)
 
     def generate(self, system: str, prompt: str) -> str:
@@ -49,7 +51,7 @@ class OllamaChat:
                     {"role": "user", "content": prompt},
                 ],
                 "stream": False,
-                "think": False,
+                "think": self._think,
                 "options": {"temperature": 0},
             },
         )
@@ -58,7 +60,7 @@ class OllamaChat:
 
 
 class BedrockEmbedder:
-    """Amazon Titan Text Embeddings v2, one text per call (the model has no batch input)."""
+    """Amazon Titan Text Embeddings v2: one text per call, so calls run in parallel."""
 
     def __init__(self, region: str, model: str):
         import boto3
@@ -68,13 +70,14 @@ class BedrockEmbedder:
         self._client = boto3.client("bedrock-runtime", region_name=region)
 
     def embed(self, texts: list[str]) -> np.ndarray:
-        vectors = []
-        for text in texts:
-            response = self._client.invoke_model(
-                modelId=self._model, body=json.dumps({"inputText": text, "normalize": True})
-            )
-            vectors.append(json.loads(response["body"].read())["embedding"])
-        return np.asarray(vectors, dtype=np.float32)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            return np.asarray(list(pool.map(self._embed_one, texts)), dtype=np.float32)
+
+    def _embed_one(self, text: str) -> list[float]:
+        response = self._client.invoke_model(
+            modelId=self._model, body=json.dumps({"inputText": text, "normalize": True})
+        )
+        return json.loads(response["body"].read())["embedding"]
 
 
 class BedrockChat:
@@ -100,15 +103,25 @@ class BedrockChat:
         return "".join(block.text for block in message.content if block.type == "text").strip()
 
 
-def build_providers(settings: Settings) -> tuple[Embedder, ChatModel]:
-    if settings.provider == "local":
-        return (
-            OllamaEmbedder(settings.ollama_url, settings.ollama_embed_model),
-            OllamaChat(settings.ollama_url, settings.ollama_chat_model),
-        )
-    if settings.provider == "bedrock":
-        return (
-            BedrockEmbedder(settings.aws_region, settings.bedrock_embed_model),
-            BedrockChat(settings.aws_region, settings.bedrock_chat_model),
-        )
-    raise ValueError(f"Unknown RAG_PROVIDER {settings.provider!r}: use 'local' or 'bedrock'.")
+def build_embedder(settings: Settings) -> Embedder:
+    match settings.provider:
+        case "local":
+            return OllamaEmbedder(settings.ollama_url, settings.ollama_embed_model)
+        case "bedrock":
+            return BedrockEmbedder(settings.aws_region, settings.bedrock_embed_model)
+    raise _unknown_provider(settings)
+
+
+def build_chat(settings: Settings) -> ChatModel:
+    match settings.provider:
+        case "local":
+            return OllamaChat(
+                settings.ollama_url, settings.ollama_chat_model, settings.ollama_think
+            )
+        case "bedrock":
+            return BedrockChat(settings.aws_region, settings.bedrock_chat_model)
+    raise _unknown_provider(settings)
+
+
+def _unknown_provider(settings: Settings) -> ValueError:
+    return ValueError(f"Unknown RAG_PROVIDER {settings.provider!r}: use 'local' or 'bedrock'.")
