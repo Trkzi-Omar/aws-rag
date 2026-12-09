@@ -76,6 +76,8 @@ src/rag/
   pipeline.py    retrieve, relevance gate, prompt, generate
   evaluation.py  hit rate, MRR, refusal rate
   cli.py         rag ingest | ask | eval
+  aws_lambda.py  Lambda handler behind API Gateway
+deploy/          S3 + Lambda + API Gateway deployment (LocalStack or AWS)
 corpus/          fictional bank documentation (replace per client)
 eval/            labelled questions
 tests/           unit tests with deterministic test doubles, no network
@@ -95,3 +97,17 @@ This repository keeps every step visible. In production, each one maps to a mana
 | Generation | Ollama or Bedrock | Claude on Bedrock, behind Bedrock Guardrails (PII masking, denied topics) |
 | Serving | CLI | API Gateway, Lambda, Cognito |
 | Quality | `rag eval` | Same eval set in CI, on every corpus or prompt change |
+
+## Run the AWS serving layer locally
+
+`deploy/deploy.py` creates the S3 bucket for the index, the Lambda (least-privilege IAM role) and an API Gateway HTTP API. Pointed at [LocalStack](https://localstack.cloud), the whole stack runs on a laptop, with the Lambda calling Ollama on the host:
+
+```bash
+lstk start
+export AWS_ENDPOINT_URL=http://localhost.localstack.cloud:4566 AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=eu-west-1
+OLLAMA_URL=http://host.docker.internal:11434 uv run --extra bedrock python deploy/deploy.py
+```
+
+![API Gateway, Lambda and Ollama on LocalStack](docs/screenshots/localstack.png)
+
+The first call includes the Lambda cold start; the refusal never reaches the model. Without `AWS_ENDPOINT_URL` and with `RAG_PROVIDER=bedrock`, the same script deploys to a real account. LocalStack checks the wiring, not Bedrock itself: Titan and Claude only run on AWS, so `rag eval` has to be rerun there to recalibrate `RAG_MIN_SCORE`.
