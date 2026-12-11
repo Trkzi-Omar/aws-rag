@@ -1,5 +1,7 @@
 # aws-rag
 
+[![CI](https://github.com/Trkzi-Omar/aws-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Trkzi-Omar/aws-rag/actions/workflows/ci.yml)
+
 A minimal retrieval-augmented generation (RAG) assistant for customer support, built to be read in ten minutes and reused for a real client by swapping one folder.
 
 It runs fully local with [Ollama](https://ollama.com), and the same code runs on **Amazon Bedrock** (Titan embeddings and Claude) with one environment variable.
@@ -46,7 +48,7 @@ On the bundled corpus (a fictional retail bank, 6 documents, 20 chunks), with `b
 
 ![Retrieval evaluation](docs/screenshots/eval.png)
 
-Every in-scope question retrieves its source chunk (17/17, MRR 0.97) and every out-of-scope question is refused. In-scope questions score at least 0.54 and out-of-scope ones at most 0.36, so the default `RAG_MIN_SCORE=0.45` sits in the middle of the gap.
+Every in-scope question retrieves its source chunk (23/23, MRR 0.96) and every off-topic question is refused by the gate. Questions that are on-topic but not answered by the documents, and injection attempts, pass the gate on purpose: the model has to refuse those, which `rag experiment` checks. In-scope questions score at least 0.54 and out-of-scope ones at most 0.36, so the default `RAG_MIN_SCORE=0.45` sits in the middle of the gap.
 
 Refusal happens at two levels:
 
